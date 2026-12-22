@@ -1,0 +1,24 @@
+[package]
+name = "deadline-guard"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Deadline guard for schedulers of reconfigurable networks"
+license = "MIT"
+repository = "https://github.com/ITSW-HPI/DART"
+
+[lib]
+name = "deadline_guard"
+path = "src/lib.rs"
+
+[[bin]]
+name = "deadline-guard"
+path = "src/main.rs"
+
+[dependencies]
+dartsim = { path = ".." }
+rand = "0.8"
+rand_xoshiro = "0.6"
+rayon = "1.10"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"

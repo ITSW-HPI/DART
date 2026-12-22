@@ -1,0 +1,18 @@
+scenarios = [
+    "../scenarios/small",
+    "../../scenarios/stress",
+    "../../scenarios/generalization/scaling",
+    "../../scenarios/generalization/random",
+    "../../scenarios/generalization/regime",
+    "../scenarios/random",
+]
+schedulers = [
+    "dart",
+    "tian",
+    "tian_transit",
+    "dvo",
+    "round_trip",
+    "guard:dart",
+    "guard:round_trip",
+    "guard+local_condition+margin+without_further_late_jobs:dart",
+]

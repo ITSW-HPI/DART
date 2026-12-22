@@ -1,0 +1,9 @@
+scenarios = [
+    "../scenarios/sweep/equal_load0.8_time2.toml",
+    "../scenarios/sweep/weights8to1_load0.8_time2.toml",
+]
+schedulers = ["dart", "guard:dart", "mdp"]
+
+[leaving_regions]
+"equal_load0.8_time2" = 1
+"weights8to1_load0.8_time2" = 2

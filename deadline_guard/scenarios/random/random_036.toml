@@ -1,0 +1,20 @@
+[system]
+n_queues = 4
+
+[arrivals]
+rates = [0.202853, 0.286318, 0.0426797, 0.305599]
+
+[service]
+rates = [1.0, 1.0, 1.0, 1.0]
+
+[priorities]
+weights = [1.0, 1.0, 1.0, 1.0]
+
+[topology]
+switchover_times = [
+    [0.0, -1.0, -1.0, 2.82472],
+    [5.42058, 0.0, 4.16145, -1.0],
+    [2.44325, -1.0, 0.0, -1.0],
+    [-1.0, 3.9, -1.0, 0.0],
+]
+distribution = "deterministic"

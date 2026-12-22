@@ -1,0 +1,21 @@
+[system]
+n_queues = 4
+
+[arrivals]
+rates = [0.69024, 0.0375558, 0.181672, 0.189032]
+
+[service]
+rates = [1.48237, 1.26791, 1.33328, 1.07492]
+
+[priorities]
+weights = [4.0, 1.0, 1.0, 1.0]
+
+[topology]
+switchover_times = [
+    [0.0, 4.29812, -1.0, -1.0],
+    [-1.0, 0.0, 6.20776, -1.0],
+    [-1.0, -1.0, 0.0, 2.22916],
+    [5.71916, -1.0, -1.0, 0.0],
+]
+distribution = "pareto2"
+distribution_alpha = 3.0

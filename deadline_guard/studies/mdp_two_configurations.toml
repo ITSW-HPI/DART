@@ -1,0 +1,11 @@
+scenarios = [
+    "../scenarios/small/two_equal_time0.5.toml",
+    "../scenarios/small/two_equal_time2.toml",
+    "../scenarios/small/two_equal_time10.toml",
+    "../scenarios/small/two_loads9to1_time0.5.toml",
+    "../scenarios/small/two_loads9to1_time2.toml",
+    "../scenarios/small/two_loads9to1_time10.toml",
+    "../scenarios/small/two_loads9to1_time2_exponential.toml",
+    "../scenarios/small/two_weights8to1_time2.toml",
+]
+schedulers = ["dart", "guard:dart", "mdp"]

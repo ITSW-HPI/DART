@@ -61,6 +61,7 @@ reproduce/          the pipeline that turns scenarios into the paper's figures
 tests/              integration tests, one file per policy
 figures/            the output, and the committed copies used in the paper
 examples/           small configurations to run by hand
+deadline_guard/     code and results of our letter on the deadline guard
 ```
 
 A **scenario file** describes a system but not how it is measured or by

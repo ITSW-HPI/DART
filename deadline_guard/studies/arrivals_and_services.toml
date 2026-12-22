@@ -1,0 +1,14 @@
+scenarios = [
+    "../scenarios/small/two_loads9to1_time2.toml",
+    "../scenarios/small/two_weights8to1_time2.toml",
+    "../scenarios/small/three_unequal_loads.toml",
+    "../../scenarios/stress",
+]
+schedulers = ["dart", "guard:dart"]
+
+[variants]
+arrivals2 = { interarrival_cv = 2.0 }
+arrivals4 = { interarrival_cv = 4.0 }
+services2 = { service_cv = 2.0 }
+services0 = { service_cv = 0.0 }
+both2 = { interarrival_cv = 2.0, service_cv = 2.0 }

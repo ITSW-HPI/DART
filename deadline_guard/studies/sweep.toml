@@ -1,0 +1,3 @@
+scenarios = ["../scenarios/sweep"]
+schedulers = ["dart", "guard:dart", "mdp"]
+without_mdp = ["weights8to1_load0.95_time2", "weights8to1_load0.8_time8", "weights8to1_load0.8_time16"]

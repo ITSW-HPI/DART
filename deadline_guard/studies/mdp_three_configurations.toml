@@ -1,0 +1,13 @@
+scenarios = [
+    "../scenarios/small/three_equal.toml",
+    "../scenarios/small/three_unequal_loads.toml",
+    "../scenarios/small/three_return_trap.toml",
+    "../scenarios/small/three_bridge.toml",
+]
+schedulers = ["dart", "guard:dart", "mdp"]
+
+[mdp]
+cells_per_deadline = 70.0
+max_service_probability = 0.6
+age_span = 2.2
+tolerance = 3e-3

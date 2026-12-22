@@ -53,6 +53,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "deadline-guard"
+version = "1.0.0"
+dependencies = [
+ "dartsim",
+ "rand",
+ "rand_xoshiro",
+ "rayon",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "either"
 version = "1.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

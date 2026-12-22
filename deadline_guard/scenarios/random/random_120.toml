@@ -1,0 +1,20 @@
+[system]
+n_queues = 4
+
+[arrivals]
+rates = [0.324312, 0.042804, 0.129167, 0.0468363]
+
+[service]
+rates = [1.0, 1.0, 1.0, 1.0]
+
+[priorities]
+weights = [1.0, 1.0, 1.0, 1.0]
+
+[topology]
+switchover_times = [
+    [0.0, -1.0, 5.74131, -1.0],
+    [-1.0, 0.0, 3.27407, 2.36385],
+    [7.17882, 8.28394, 0.0, -1.0],
+    [7.914, -1.0, 8.15017, 0.0],
+]
+distribution = "exponential"

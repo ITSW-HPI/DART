@@ -1,0 +1,15 @@
+scenarios = ["../scenarios/small", "../../scenarios/stress"]
+schedulers = [
+    "dart",
+    "oldest_first",
+    "guard:dart",
+    "guard+local_condition:dart",
+    "guard+local_condition+margin:dart",
+    "guard+best_fixed_deadline:dart",
+    "guard+without_idle_position:dart",
+    "guard+without_t3:dart",
+    "guard+without_t2:dart",
+    "guard+t1_passes_late_jobs:dart",
+    "guard+scheduler_may_leave:dart",
+    "guard+without_t2+without_t3:dart",
+]

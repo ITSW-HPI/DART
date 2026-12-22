@@ -1,0 +1,21 @@
+[system]
+n_queues = 4
+
+[arrivals]
+rates = [0.0873955, 0.181225, 0.397187, 0.330673]
+
+[service]
+rates = [0.826883, 1.58809, 1.8825, 0.974655]
+
+[priorities]
+weights = [2.0, 1.0, 1.0, 1.0]
+
+[topology]
+switchover_times = [
+    [0.0, 1.30897, -1.0, -1.0],
+    [-1.0, 0.0, -1.0, 0.851129],
+    [1.30782, 1.26987, 0.0, -1.0],
+    [0.955515, -1.0, 1.04, 0.0],
+]
+distribution = "lognormal"
+distribution_cv = 2.0
