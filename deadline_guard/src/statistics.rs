@@ -48,6 +48,12 @@ pub struct Estimate {
     pub half_width: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ClassShares {
+    pub jobs: f64,
+    pub jobs_above_p99: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Summary {
     pub scenario: String,
@@ -63,10 +69,13 @@ pub struct Summary {
     pub serving: f64,
     pub reconfiguring: f64,
     pub idle: f64,
+    pub classes: Vec<ClassShares>,
 }
 
 impl Summary {
     pub const HEADER: &'static str = "scenario,scheduler,deadline,stable,mean,p50,p90,p95,p99,p99_ci95,p999,p999_ci95,serving,reconfiguring,idle";
+    pub const CLASS_HEADER: &'static str =
+        "scenario,scheduler,class,share_of_jobs,share_of_jobs_above_p99";
 
     pub fn csv_row(&self) -> String {
         format!(
@@ -89,6 +98,23 @@ impl Summary {
             self.idle
         )
     }
+
+    pub fn class_csv_rows(&self) -> String {
+        self.classes
+            .iter()
+            .enumerate()
+            .map(|(i, shares)| {
+                format!(
+                    "{},{},{},{:.5},{:.5}\n",
+                    self.scenario,
+                    self.scheduler,
+                    i + 1,
+                    shares.jobs,
+                    shares.jobs_above_p99
+                )
+            })
+            .collect()
+    }
 }
 
 impl fmt::Display for Summary {
@@ -107,6 +133,11 @@ impl fmt::Display for Summary {
     }
 }
 
+struct ClassCounts {
+    jobs: usize,
+    jobs_above_p99: usize,
+}
+
 struct RunStatistics {
     mean: f64,
     p50: f64,
@@ -118,6 +149,7 @@ struct RunStatistics {
     reconfiguring: f64,
     idle: f64,
     jobs_left: f64,
+    classes: Vec<ClassCounts>,
 }
 
 pub fn simulate(
@@ -140,21 +172,30 @@ pub fn evaluate(
         .into_par_iter()
         .map(|replication| {
             let seed = replication_seed(protocol.seed, replication);
-            let mut run = replicate(network, build().as_mut(), protocol, seed);
+            let run = replicate(network, build().as_mut(), protocol, seed);
             let observed = protocol.observation_time();
-            let times = &mut run.weighted_sojourn_times;
+            let mut times = run.weighted_sojourn_times.concat();
             times.sort_unstable_by(f32::total_cmp);
+            let p99 = percentile(&times, 0.99);
             RunStatistics {
                 mean: times.iter().map(|&x| x as f64).sum::<f64>() / times.len().max(1) as f64,
-                p50: percentile(times, 0.50),
-                p90: percentile(times, 0.90),
-                p95: percentile(times, 0.95),
-                p99: percentile(times, 0.99),
-                p999: percentile(times, 0.999),
+                p50: percentile(&times, 0.50),
+                p90: percentile(&times, 0.90),
+                p95: percentile(&times, 0.95),
+                p99,
+                p999: percentile(&times, 0.999),
                 serving: run.serving / observed,
                 reconfiguring: run.reconfiguring / observed,
                 idle: run.idle / observed,
                 jobs_left: run.jobs_left as f64,
+                classes: run
+                    .weighted_sojourn_times
+                    .iter()
+                    .map(|times| ClassCounts {
+                        jobs: times.len(),
+                        jobs_above_p99: times.iter().filter(|&&x| x as f64 > p99).count(),
+                    })
+                    .collect(),
             }
         })
         .collect();
@@ -175,7 +216,26 @@ pub fn evaluate(
         serving: estimate(|run| run.serving).mean,
         reconfiguring: estimate(|run| run.reconfiguring).mean,
         idle: estimate(|run| run.idle).mean,
+        classes: class_shares(&runs),
     }
+}
+
+fn class_shares(runs: &[RunStatistics]) -> Vec<ClassShares> {
+    let shares = |count: fn(&ClassCounts) -> usize| -> Vec<f64> {
+        let totals: Vec<usize> = (0..runs[0].classes.len())
+            .map(|class| runs.iter().map(|run| count(&run.classes[class])).sum())
+            .collect();
+        let all = totals.iter().sum::<usize>() as f64;
+        totals.iter().map(|&total| total as f64 / all).collect()
+    };
+    shares(|class| class.jobs)
+        .into_iter()
+        .zip(shares(|class| class.jobs_above_p99))
+        .map(|(jobs, jobs_above_p99)| ClassShares {
+            jobs,
+            jobs_above_p99,
+        })
+        .collect()
 }
 
 fn percentile(sorted: &[f32], p: f64) -> f64 {

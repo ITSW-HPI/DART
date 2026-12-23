@@ -76,6 +76,21 @@ fn reproduces_the_stored_results() {
 }
 
 #[test]
+fn class_shares_follow_the_arrival_rates_and_sum_to_one() {
+    let network = Network::load(&path("scenarios/small/two_loads9to1_time2.toml")).unwrap();
+    let classes = simulate(&network, "dart", &Protocol::default())
+        .unwrap()
+        .classes;
+    let total_rate: f64 = network.arrival_rates.iter().sum();
+    for (shares, rate) in classes.iter().zip(&network.arrival_rates) {
+        assert!((shares.jobs - rate / total_rate).abs() < 0.001);
+    }
+    let above_p99: f64 = classes.iter().map(|shares| shares.jobs_above_p99).sum();
+    assert!((above_p99 - 1.0).abs() < 1e-9);
+    assert!(classes[1].jobs_above_p99 > 0.95);
+}
+
+#[test]
 fn mdp_policy_has_a_lower_p99_than_the_guard() {
     let network = Network::load(&path("scenarios/small/two_loads9to1_time2.toml")).unwrap();
     let protocol = Protocol {

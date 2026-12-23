@@ -46,6 +46,7 @@ class Result(NamedTuple):
     stable: bool
     deadline: float
     mean: float
+    p90: float
     p95: float
     p99: float
     p99_ci95: float
@@ -54,12 +55,20 @@ class Result(NamedTuple):
     reconfiguring: float
 
 
+class ClassShares(NamedTuple):
+    jobs: list[float]
+    jobs_above_p99: list[float]
+
+
 class Scenario(NamedTuple):
     configurations: int
     load: float
     mean_time: float
-    equal_weights: bool
-    family: str
+    weights: tuple[float, ...]
+
+    @property
+    def equal_weights(self) -> bool:
+        return len(set(self.weights)) == 1
 
 
 class Comparison(NamedTuple):
@@ -89,21 +98,42 @@ def load(study: str) -> dict[str, dict[str, Result]]:
     return results
 
 
+def load_class_shares(study: str) -> dict[str, dict[str, ClassShares]]:
+    shares: dict[str, dict[str, ClassShares]] = {}
+    with open(RESULTS / f"{study}_classes.csv") as file:
+        for row in csv.DictReader(file):
+            by_scenario = shares.setdefault(row["scheduler"], {})
+            classes = by_scenario.setdefault(row["scenario"], ClassShares([], []))
+            classes.jobs.append(float(row["share_of_jobs"]))
+            classes.jobs_above_p99.append(float(row["share_of_jobs_above_p99"]))
+    return shares
+
+
 def scenarios(name: str) -> dict[str, Scenario]:
     return {path.stem: read_scenario(path) for path in sorted(SCENARIO_SETS[name].rglob("*.toml"))}
+
+
+def all_scenarios() -> dict[str, Scenario]:
+    return {name: fact for key in SCENARIO_SETS for name, fact in scenarios(key).items()}
+
+
+def split_by_weights(facts: dict[str, Scenario]) -> dict[str, list[str]]:
+    return {
+        "different weights": [name for name, fact in facts.items() if not fact.equal_weights],
+        "equal weights": [name for name, fact in facts.items() if fact.equal_weights],
+    }
 
 
 def read_scenario(path: Path) -> Scenario:
     data = tomllib.loads(path.read_text())
     arrival_rates, service_rates = data["arrivals"]["rates"], data["service"]["rates"]
-    weights = data["priorities"]["weights"]
+    weights = tuple(data["priorities"]["weights"])
     times = [time for row in data["topology"]["switchover_times"] for time in row if time > 0]
     return Scenario(
         configurations=len(weights),
         load=sum(arrival / service for arrival, service in zip(arrival_rates, service_rates)),
         mean_time=float(np.mean(times)),
-        equal_weights=len(set(weights)) == 1,
-        family=data["topology"].get("distribution", "deterministic"),
+        weights=weights,
     )
 
 

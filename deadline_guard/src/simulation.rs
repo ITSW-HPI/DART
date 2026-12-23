@@ -43,7 +43,7 @@ impl Protocol {
 }
 
 pub struct Replication {
-    pub weighted_sojourn_times: Vec<f32>,
+    pub weighted_sojourn_times: Vec<Vec<f32>>,
     pub serving: f64,
     pub reconfiguring: f64,
     pub idle: f64,
@@ -81,7 +81,7 @@ pub fn replicate(
     let mut just_reconfigured = false;
     let mut without_progress = 0;
     let mut result = Replication {
-        weighted_sojourn_times: Vec::new(),
+        weighted_sojourn_times: vec![Vec::new(); n],
         serving: 0.0,
         reconfiguring: 0.0,
         idle: 0.0,
@@ -127,9 +127,7 @@ pub fn replicate(
                 let weighted_sojourn_time = network.weights[configuration] * (time - job.arrival);
                 scheduler.job_completed(weighted_sojourn_time);
                 if time >= protocol.warmup && time <= protocol.horizon {
-                    result
-                        .weighted_sojourn_times
-                        .push(weighted_sojourn_time as f32);
+                    result.weighted_sojourn_times[configuration].push(weighted_sojourn_time as f32);
                 }
                 result.serving += protocol.observed(start, time);
             }

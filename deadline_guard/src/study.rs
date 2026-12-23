@@ -29,6 +29,8 @@ pub struct Study {
     #[serde(default)]
     leaving_regions: BTreeMap<String, usize>,
     #[serde(default)]
+    shares_by_class: bool,
+    #[serde(default)]
     simulation: Protocol,
     #[serde(default)]
     mdp: MdpOptions,
@@ -48,6 +50,7 @@ impl Study {
 
     pub fn run(&self, results: &Path) -> Result<(), String> {
         let mut rows = format!("{}\n", Summary::HEADER);
+        let mut class_rows = format!("{}\n", Summary::CLASS_HEADER);
         for network in self.networks()? {
             println!("{} (load {:.2})", network.name, network.total_load());
             let mut summaries = Vec::new();
@@ -58,8 +61,13 @@ impl Study {
                 let summary = self.evaluate(&network, scheduler, &summaries, results)?;
                 println!("  {scheduler}: {summary}");
                 rows += &format!("{}\n", summary.csv_row());
+                class_rows += &summary.class_csv_rows();
                 summaries.push(summary);
             }
+        }
+        if self.shares_by_class {
+            let file = results.join(format!("{}_classes.csv", self.name));
+            write(&file, &class_rows)?;
         }
         write(&results.join(format!("{}.csv", self.name)), &rows)
     }

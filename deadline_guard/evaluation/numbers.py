@@ -20,15 +20,20 @@ from .results import (
     SCENARIO_SETS,
     TIAN,
     TIAN_T,
+    ClassShares,
     Comparison,
     Result,
+    all_scenarios,
     change,
     compare,
     load,
+    load_class_shares,
     scenarios,
+    split_by_weights,
 )
 
 Results = dict[str, dict[str, Result]]
+Classes = dict[str, dict[str, ClassShares]]
 Lines = Iterator[tuple[str, str]]
 
 DISTRIBUTIONS = {
@@ -40,13 +45,14 @@ DISTRIBUTIONS = {
         "services2",
         "both2",
     ),
-    "constant service times": ("services0",),
+    "deterministic service times": ("services0",),
 }
 LOCAL_CONDITIONS = {
     "local leaving condition": "guard+local_condition:dart",
     "local leaving condition with margin": "guard+local_condition+margin:dart",
 }
 WITHOUT_LAST_TERM = "guard+local_condition+margin+without_further_late_jobs:dart"
+LOADS_9_TO_1 = [f"loads9to1_load{load}_time2" for load in ("0.7", "0.8", "0.9", "0.95")]
 TARGETS = {
     "P99.9 with risk 0.001": ("guard+risk=0.001:dart", "p999"),
     "P95 with risk 0.05": ("guard+risk=0.05:dart", "p95"),
@@ -75,8 +81,9 @@ def worse_instances(comparison: Comparison) -> str:
     return ", ".join(f"{name} {percent(comparison.changes[name])}" for name in comparison.worse)
 
 
-def unstable(results: dict[str, Result]) -> str:
-    return f"{sum(not result.stable for result in results.values())} of {len(results)}"
+def more_than(factor: float, results: dict[str, Result], reference: dict[str, Result]) -> str:
+    count = sum(results[name].p99 > factor * reference[name].p99 for name in results)
+    return f"{count} of {len(results)}"
 
 
 def below(results: Results, scheduler: str, reference: str, name: str) -> float:
@@ -97,7 +104,7 @@ def leaving_regions() -> Lines:
             yield f"{scenario}, {policy}", f"leaves from {starts:.2f} D, stops at {stops:.2f} D"
 
 
-def baselines(results: Results) -> Lines:
+def baselines(results: Results, classes: Classes) -> Lines:
     lowest = [
         min(LABELS, key=lambda name: results[name][scenario].p99) for scenario in results[DART]
     ]
@@ -109,10 +116,41 @@ def baselines(results: Results) -> Lines:
             yield "P99 increase where worse", worse_instances(comparison)
     lowest_share, group = min(shares_by_group(results))
     yield "lowest share of better instances in a group", f"{percent(lowest_share)} ({group})"
+    for scheduler in (TIAN, TIAN_T, DVO, DART_G):
+        factor = np.median([times_as_likely(shares) for shares in classes[scheduler].values()])
+        yield (
+            f"{LABELS[scheduler]}, a job of the most affected class is above the P99",
+            f"{factor:.1f} times as likely as the average job (median)",
+        )
+    facts = all_scenarios()
+    groups = split_by_weights(facts)
+    for label, names in groups.items():
+        comparison = compare(results[DART_G], results[ROUND_TRIP], names)
+        yield f"DART-G against round trip, {label}", comparison.counts
+    names = groups["different weights"]
+    label = "classes with the largest weight, different weights"
+    of_all = [share_of_largest_weight(facts[n].weights, classes[DART][n].jobs) for n in names]
+    yield f"{label}, share of all jobs", spread(of_all)
+    for scheduler in (ROUND_TRIP, DART, DART_G):
+        shares = classes[scheduler]
+        above_p99 = [
+            share_of_largest_weight(facts[n].weights, shares[n].jobs_above_p99) for n in names
+        ]
+        yield f"{label}, share of the jobs above the P99, {LABELS[scheduler]}", spread(above_p99)
+
+
+def times_as_likely(shares: ClassShares) -> float:
+    return max(above / jobs for jobs, above in zip(shares.jobs, shares.jobs_above_p99))
+
+
+def share_of_largest_weight(weights: Iterable[float], shares: Iterable[float]) -> float:
+    weights = list(weights)
+    largest = max(weights)
+    return 100.0 * sum(share for weight, share in zip(weights, shares) if weight == largest)
 
 
 def shares_by_group(results: Results) -> Iterator[tuple[float, str]]:
-    facts = {name: fact for key in SCENARIO_SETS for name, fact in scenarios(key).items()}
+    facts = all_scenarios()
     groups: dict[str, list[str]] = {}
     for name, fact in facts.items():
         groups.setdefault(f"{fact.configurations} configurations", []).append(name)
@@ -130,20 +168,20 @@ def shares_by_group(results: Results) -> Iterator[tuple[float, str]]:
 
 
 def oldest_first(results: Results) -> Lines:
-    yield "oldest first, unstable", unstable(results[OLDEST_FIRST])
     for scheduler, label in ((OLDEST_FIRST, "oldest first"), (DART, "DART")):
         share = np.median([result.reconfiguring for result in results[scheduler].values()])
         yield f"{label}, median share of time for reconfigurations", f"{100.0 * share:.0f}%"
+    slower = more_than(60, results[OLDEST_FIRST], results[DART])
+    yield "oldest first, P99 more than 60 times the P99 of DART", slower
 
 
 def dart(results: Results) -> Lines:
-    for key in SCENARIO_SETS:
-        yield key, reductions(compare(results[DART_G], results[DART], scenarios(key)))
-    facts = scenarios("random")
-    comparison = compare(results[DART_G], results[DART], facts)
+    comparison = compare(results[DART_G], results[DART])
+    yield "all", reductions(comparison)
     yield "P99 increase where worse", worse_instances(comparison)
-    exponential = [name for name in comparison.worse if facts[name].family == "exponential"]
-    yield "exponential times where worse", f"{len(exponential)} of {len(comparison.worse)}"
+    sets = {key: list(scenarios(key)) for key in SCENARIO_SETS}
+    for label, names in (sets | split_by_weights(all_scenarios())).items():
+        yield label, reductions(compare(results[DART_G], results[DART], names))
 
 
 def mdp(two: Results, three: Results) -> Lines:
@@ -155,7 +193,7 @@ def mdp(two: Results, three: Results) -> Lines:
         yield f"{label}, gap closed", spread(gap_closed(results, name) for name in names)
 
 
-def sweep(results: Results) -> Lines:
+def sweep(results: Results, classes: Classes) -> Lines:
     yield "DART-G against DART", compare(results[DART_G], results[DART]).counts
     for case in ("loads9to1", "weights8to1", "equal"):
         for scheduler, label in ((DART_G, "DART-G"), (MDP, "MDP policy")):
@@ -170,6 +208,15 @@ def sweep(results: Results) -> Lines:
     ):
         guard, best = (below(results, scheduler, DART, name) for scheduler in (DART_G, MDP))
         yield f"{name}, below DART", f"DART-G {percent(guard)}, MDP policy {percent(best)}"
+    for name in LOADS_9_TO_1:
+        low_load = classes[DART][name].jobs_above_p99[1]
+        guard, best = (classes[scheduler][name].jobs_above_p99[0] for scheduler in (DART_G, MDP))
+        yield (
+            f"{name}, share of the jobs above the P99",
+            f"low-load class {percent(100.0 * low_load)} with DART, "
+            f"high-load class {percent(100.0 * guard)} with DART-G "
+            f"and {percent(100.0 * best)} with the MDP policy",
+        )
     best = {name: below(results, MDP, DART, name) for name in results[MDP]}
     yield "MDP policy not below DART", ", ".join(name for name in best if best[name] <= 0)
     closed = [gap_closed(results, name) for name in best if best[name] >= 3]
@@ -179,27 +226,40 @@ def sweep(results: Results) -> Lines:
     yield "largest distance to the MDP policy", f"{percent(above[farthest])} ({farthest})"
 
 
-def round_trip(results: Results) -> Lines:
+def another_scheduler(results: Results) -> Lines:
+    facts = all_scenarios()
+    comparison = compare(results[ROUND_TRIP_G], results[ROUND_TRIP])
+    yield "round trip, with the guard against without", comparison.counts
+    equal = sum(facts[name].equal_weights for name in comparison.worse)
+    yield "equal weights where worse", f"{equal} of {len(comparison.worse)}"
     stress = scenarios("stress")
     for scheduler, label in ((ROUND_TRIP, "round trip"), (ROUND_TRIP_G, "with the guard")):
-        yield f"{label}, against DART", compare(results[scheduler], results[DART]).counts
-        yield f"{label}, stress", increases(compare(results[scheduler], results[DART], stress))
+        yield f"{label} against DART, stress", increases(
+            compare(results[scheduler], results[DART], stress)
+        )
     removed = []
     for name in stress:
         plain, guarded, reference = (results[s][name].p99 for s in (ROUND_TRIP, ROUND_TRIP_G, DART))
         removed.append(100.0 * (plain - guarded) / (plain - reference))
     yield "share of the difference removed by the guard, stress", spread(removed)
-    comparison = compare(results[DART_G], results[ROUND_TRIP_G], stress)
-    yield "DART-G against the round trip with the guard, stress", reductions(comparison)
+    for label, names in split_by_weights(facts).items():
+        comparison = compare(results[DART_G], results[ROUND_TRIP_G], names)
+        yield f"DART-G against the round trip with the guard, {label}", reductions(comparison)
 
 
-def random_instances(results: Results) -> Lines:
+def long_reconfigurations(results: Results) -> Lines:
     facts = scenarios("random")
-    different = [name for name, fact in facts.items() if not fact.equal_weights]
-    equal = [name for name, fact in facts.items() if fact.equal_weights]
-    yield "different weights", compare(results[DART_G], results[ROUND_TRIP], different).counts
+    by_time = sorted(facts, key=lambda name: facts[name].mean_time)
+    half = len(by_time) // 2
+    for group, names in (("shortest", by_time[:half]), ("longest", by_time[half:])):
+        comparison = compare(results[DART_G], results[DART], names)
+        label = f"{len(names)} random instances with the {group} mean reconfiguration times"
+        yield f"{label}, DART-G against DART", comparison.counts
+        if comparison.worse:
+            yield "P99 increase where worse", worse_instances(comparison)
+    equal = split_by_weights(facts)["equal weights"]
     comparison = compare(results[DART_G], results[ROUND_TRIP], equal)
-    yield "equal weights", comparison.counts
+    yield "random instances with equal weights, DART-G against round trip", comparison.counts
     median = np.median([facts[name].mean_time for name in equal])
     slow = sum(facts[name].mean_time > median for name in comparison.worse)
     yield "times above the median where worse", f"{slow} of {len(comparison.worse)}"
@@ -216,10 +276,9 @@ def arrivals_and_services(results: Results) -> Lines:
 
 def ablation(results: Results, all_instances: Results) -> Lines:
     for label, scheduler in LOCAL_CONDITIONS.items():
-        yield f"{label}, unstable", unstable(results[scheduler])
-    without_last_term = all_instances[WITHOUT_LAST_TERM]
-    yield "without the last term and with margin, unstable", unstable(without_last_term)
-    comparison = compare(without_last_term, all_instances[DART_G])
+        slower = more_than(16, results[scheduler], results[DART_G])
+        yield f"{label}, P99 more than 16 times the P99 of DART-G", slower
+    comparison = compare(all_instances[WITHOUT_LAST_TERM], all_instances[DART_G])
     yield "without the last term and with margin, against DART-G", increases(comparison)
     for label, scheduler in VARIANTS.items():
         yield f"{label}, against DART-G", increases(compare(results[scheduler], results[DART_G]))
@@ -228,46 +287,53 @@ def ablation(results: Results, all_instances: Results) -> Lines:
 
 
 def percentiles_and_mean(results: Results, two: Results, three: Results, targets: Results) -> Lines:
-    for field, label in (("p999", "P99.9"), ("mean", "mean")):
-        for key in SCENARIO_SETS:
-            changes = field_changes(results, DART_G, field, scenarios(key))
-            yield f"{label} of DART-G relative to DART, {key}", spread(changes)
-    changes = [value for group in (two, three) for value in field_changes(group, MDP, "p999")]
-    yield "P99.9 of the MDP policy relative to DART", spread(changes)
-    yield "P99.9 of the MDP policy above DART", f"{sum(c > 0 for c in changes)} of {len(changes)}"
+    for field, label in (("p99", "P99"), ("p90", "P90"), ("mean", "mean"), ("p999", "P99.9")):
+        changes = field_changes(results, DART_G, field)
+        yield f"{label} of DART-G relative to DART", spread(changes.values())
+    of_guard = field_changes(results, DART_G, "p999")
+    largest = max(of_guard, key=of_guard.get)
+    yield "largest P99.9 increase", f"{percent(of_guard[largest])} ({largest})"
+    of_mdp = field_changes(two, MDP, "p999") | field_changes(three, MDP, "p999")
+    yield f"P99.9 of the MDP policy relative to DART, {largest}", percent(of_mdp[largest])
+    yield "P99.9 of the MDP policy relative to DART", spread(of_mdp.values())
     for label, (scheduler, field) in TARGETS.items():
         changes = field_changes(targets, scheduler, field)
-        yield f"{label} relative to DART", spread(changes)
-        yield f"{label} below DART", f"{sum(c < 0 for c in changes)} of {len(changes)}"
+        yield f"{label} relative to DART", spread(changes.values())
+        yield f"{label} below DART", count_below(changes)
+        yield f"P99 below DART, {label}", count_below(field_changes(targets, scheduler, "p99"))
 
 
-def field_changes(
-    results: Results, scheduler: str, field: str, names: Iterable[str] | None = None
-) -> list[float]:
-    names = results[scheduler] if names is None else names
-    pairs = [(results[scheduler][name], results[DART][name]) for name in names]
-    return [change(getattr(a, field), getattr(b, field)) for a, b in pairs]
+def count_below(changes: dict[str, float]) -> str:
+    return f"{sum(change < 0 for change in changes.values())} of {len(changes)}"
+
+
+def field_changes(results: Results, scheduler: str, field: str) -> dict[str, float]:
+    return {
+        name: change(getattr(result, field), getattr(results[DART][name], field))
+        for name, result in results[scheduler].items()
+    }
 
 
 def write() -> None:
     comparison, variants = load("comparison"), load("ablation")
+    classes = load_class_shares("comparison")
     two, three = load("mdp_two_configurations"), load("mdp_three_configurations")
     sections = {
         "Leaving regions": leaving_regions(),
-        "Comparison with the baselines": baselines(comparison),
+        "Comparison with the baselines": baselines(comparison, classes),
         "Oldest first": oldest_first(variants),
         "Comparison with DART": dart(comparison),
         "Comparison with the MDP policy": mdp(two, three),
-        "Load and reconfiguration time": sweep(load("sweep")),
-        "Round trip with the guard": round_trip(comparison),
-        "DART-G against the round trip on random instances": random_instances(comparison),
+        "Load and reconfiguration time": sweep(load("sweep"), load_class_shares("sweep")),
+        "Guard with another scheduler": another_scheduler(comparison),
+        "Long reconfigurations": long_reconfigurations(comparison),
         "Arrivals and service times": arrivals_and_services(load("arrivals_and_services")),
         "Ablation": ablation(variants, comparison),
         "Other percentiles and the mean": percentiles_and_mean(
             comparison, two, three, load("percentiles")
         ),
     }
-    text = "# Numbers in the letter\n"
+    text = "# Numbers of the evaluation\n"
     for title, lines in sections.items():
         text += f"\n## {title}\n\n| Quantity | Value |\n|---|---|\n"
         text += "".join(f"| {quantity} | {value} |\n" for quantity, value in lines)

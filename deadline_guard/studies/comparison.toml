@@ -16,3 +16,4 @@ schedulers = [
     "guard:round_trip",
     "guard+local_condition+margin+without_further_late_jobs:dart",
 ]
+shares_by_class = true
